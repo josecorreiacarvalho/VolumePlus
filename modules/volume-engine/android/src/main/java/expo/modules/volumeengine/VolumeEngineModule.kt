@@ -19,13 +19,50 @@ internal object BoostController {
     private var boost = 0
     private var generation = 0L
 
+    private fun applyGain(
+        enhancer: DynamicsProcessing,
+        value: Int
+    ) {
+        val level = value.coerceIn(0, 60) / 60f
+
+        enhancer.setInputGainAllChannelsTo(
+            level * 6f
+        )
+
+        val frequencies = floatArrayOf(
+            250f,
+            3500f,
+            20000f
+        )
+
+        frequencies.forEachIndexed { index, frequency ->
+
+            enhancer.setMbcBandAllChannelsTo(
+                index,
+                DynamicsProcessing.MbcBand(
+                    true,
+                    frequency,
+                    10f,
+                    100f,
+                    1f + level * 0.5f,
+                    -12f,
+                    3f,
+                    -100f,
+                    1f,
+                    0f,
+                    level * 6f
+                )
+            )
+        }
+    }
+
     @Synchronized
     fun start(value: Int) {
 
         stop()
 
         check(Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            "Amplificação indisponível nesta versão do Android."
+            "Amplificação indisponível."
         }
 
         generation++
@@ -35,8 +72,8 @@ internal object BoostController {
             2,
             false,
             0,
-            false,
-            0,
+            true,
+            3,
             false,
             0,
             true
@@ -53,7 +90,7 @@ internal object BoostController {
         try {
 
             check(enhancer.hasControl()) {
-                "Não foi possível controlar o amplificador."
+                "Controle do amplificador indisponível."
             }
 
             enhancer.setLimiterAllChannelsTo(
@@ -71,9 +108,7 @@ internal object BoostController {
 
             val newBoost = value.coerceIn(0, 60)
 
-            enhancer.setInputGainAllChannelsTo(
-                newBoost * 0.15f
-            )
+            applyGain(enhancer, newBoost)
 
             check(
                 enhancer.setEnabled(true) == AudioEffect.SUCCESS
@@ -84,6 +119,7 @@ internal object BoostController {
             boost = newBoost
 
         } catch (error: Exception) {
+
             stop()
             throw error
         }
@@ -105,13 +141,12 @@ internal object BoostController {
 
             val newBoost = value.coerceIn(0, 60)
 
-            enhancer.setInputGainAllChannelsTo(
-                newBoost / 10f
-            )
+            applyGain(enhancer, newBoost)
 
             boost = newBoost
 
         } catch (error: Exception) {
+
             stop()
             throw error
         }
@@ -155,8 +190,10 @@ internal object BoostController {
         val enhancer = effect ?: return false
 
         val active = runCatching {
+
             enhancer.hasControl() &&
                 enhancer.getEnabled()
+
         }.getOrDefault(false)
 
         if (!active) {
