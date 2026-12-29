@@ -72,7 +72,7 @@ internal object BoostController {
             val newBoost = value.coerceIn(0, 60)
 
             enhancer.setInputGainAllChannelsTo(
-                newBoost / 10f
+                newBoost * 0.15f
             )
 
             check(
