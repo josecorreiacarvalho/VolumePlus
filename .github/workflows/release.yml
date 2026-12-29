@@ -1,0 +1,77 @@
+name: VolumePlus Release
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    env:
+      APP_VARIANT: release
+      CI: true
+
+    steps:
+      - name: Baixar projeto
+        uses: actions/checkout@v4
+
+      - name: Configurar Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Configurar Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Instalar dependências
+        run: npm ci
+
+      - name: Verificar bibliotecas
+        run: npx expo install --check
+
+      - name: Verificar TypeScript
+        run: npx tsc --noEmit
+
+      - name: Verificar módulo nativo
+        run: |
+          npx expo-modules-autolinking resolve --platform android > /tmp/modules.json
+          grep -Fq "expo.modules.volumeengine.VolumeEngineModule" /tmp/modules.json
+
+      - name: Instalar Android SDK
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
+            "platforms;android-37.0" \
+            "build-tools;37.0.0"
+
+      - name: Gerar projeto Android
+        run: npx expo prebuild --platform android --clean --no-install
+
+      - name: Gerar APK Release
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleRelease --no-daemon
+
+      - name: Renomear APK
+        run: |
+          cp android/app/build/outputs/apk/release/app-release.apk VolumePlus-1.0.0.apk
+
+      - name: Verificar assinatura do APK
+        run: |
+          "$ANDROID_HOME/build-tools/37.0.0/apksigner" verify \
+            --verbose VolumePlus-1.0.0.apk
+
+      - name: Disponibilizar APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: VolumePlus-Release-1.0.0
+          path: VolumePlus-1.0.0.apk
+          if-no-files-found: error
