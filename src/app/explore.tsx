@@ -291,7 +291,7 @@ export default function SettingsScreen() {
         <View style={styles.developerCard}>
           <View style={styles.developerInfo}>
             <Text style={styles.developerLabel}>Desenvolvido por</Text>
-            <Text style={styles.developerName}>José C Carvalho</Text>
+            <Text style={styles.developerName}>José Correia Carvalho</Text>
             <Text style={styles.developerRole}>Desenvolvedor</Text>
             <Image
               source={require("../../assets/images/rubrica-dark.png")}

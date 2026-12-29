@@ -4,7 +4,7 @@ import android.content.Context
 import android.content.Intent
 import android.media.AudioManager
 import android.media.audiofx.AudioEffect
-import android.media.audiofx.LoudnessEnhancer
+import android.media.audiofx.DynamicsProcessing
 import android.os.Build
 
 import expo.modules.kotlin.modules.Module
@@ -15,27 +15,65 @@ import kotlin.math.roundToInt
 
 internal object BoostController {
 
-    private var effect: LoudnessEnhancer? = null
+    private var effect: DynamicsProcessing? = null
     private var boost = 0
     private var generation = 0L
 
     @Synchronized
     fun start(value: Int) {
+
         stop()
+
+        check(Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            "Amplificação indisponível nesta versão do Android."
+        }
 
         generation++
 
-        val enhancer = LoudnessEnhancer(0)
+        val config = DynamicsProcessing.Config.Builder(
+            DynamicsProcessing.VARIANT_FAVOR_FREQUENCY_RESOLUTION,
+            2,
+            false,
+            0,
+            false,
+            0,
+            false,
+            0,
+            true
+        ).build()
+
+        val enhancer = DynamicsProcessing(
+            0,
+            0,
+            config
+        )
+
         effect = enhancer
 
         try {
+
             check(enhancer.hasControl()) {
                 "Não foi possível controlar o amplificador."
             }
 
+            enhancer.setLimiterAllChannelsTo(
+                DynamicsProcessing.Limiter(
+                    true,
+                    true,
+                    0,
+                    1f,
+                    60f,
+                    20f,
+                    -1f,
+                    0f
+                )
+            )
+
             val newBoost = value.coerceIn(0, 60)
 
-            enhancer.setTargetGain(newBoost * 10)
+            enhancer.setInputGainAllChannelsTo(
+                newBoost / 10f
+            )
 
             check(
                 enhancer.setEnabled(true) == AudioEffect.SUCCESS
@@ -53,19 +91,23 @@ internal object BoostController {
 
     @Synchronized
     fun update(value: Int) {
+
         val enhancer = effect
             ?: throw IllegalStateException(
                 "Amplificador desativado."
             )
 
         try {
+
             check(enhancer.hasControl()) {
                 "Controle do áudio indisponível."
             }
 
             val newBoost = value.coerceIn(0, 60)
 
-            enhancer.setTargetGain(newBoost * 10)
+            enhancer.setInputGainAllChannelsTo(
+                newBoost / 10f
+            )
 
             boost = newBoost
 
@@ -77,12 +119,14 @@ internal object BoostController {
 
     @Synchronized
     fun stop() {
+
         val enhancer = effect
 
         effect = null
         boost = 0
 
         if (enhancer != null) {
+
             runCatching {
                 enhancer.setEnabled(false)
             }
@@ -107,6 +151,7 @@ internal object BoostController {
 
     @Synchronized
     fun isActive(): Boolean {
+
         val enhancer = effect ?: return false
 
         val active = runCatching {
@@ -140,6 +185,7 @@ class VolumeEngineModule : Module() {
         ) as AudioManager
 
     private fun readVolume(): Int {
+
         val maximum = audioManager.getStreamMaxVolume(
             AudioManager.STREAM_MUSIC
         )
@@ -156,6 +202,7 @@ class VolumeEngineModule : Module() {
     }
 
     private fun readState(): Map<String, Any> {
+
         val active = BoostController.isActive()
 
         if (!active) {
@@ -209,6 +256,7 @@ class VolumeEngineModule : Module() {
             BoostController.start(value)
 
             try {
+
                 val intent = Intent(
                     context,
                     BoostService::class.java
@@ -228,6 +276,7 @@ class VolumeEngineModule : Module() {
                 }
 
             } catch (error: Exception) {
+
                 BoostController.stop()
                 throw error
             }
@@ -239,11 +288,15 @@ class VolumeEngineModule : Module() {
         AsyncFunction("setBoost") { value: Int ->
 
             try {
+
                 BoostController.update(value)
+
             } catch (error: Exception) {
+
                 context.stopService(
                     Intent(context, BoostService::class.java)
                 )
+
                 throw error
             }
 
