@@ -43,7 +43,8 @@ jobs:
           grep -Fq "expo.modules.volumeengine.VolumeEngineModule" /tmp/modules.json
 
       - name: Instalar Android SDK
-        run: sdkmanager "platforms;android-37"
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37"
 
       - name: Gerar projeto Android
         run: npx expo prebuild --platform android --clean --no-install
