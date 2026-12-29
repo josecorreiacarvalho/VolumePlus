@@ -50,7 +50,7 @@ internal object BoostController {
                     -100f,
                     1f,
                     0f,
-                    level * 6f
+                    level * 8f
                 )
             )
         }
