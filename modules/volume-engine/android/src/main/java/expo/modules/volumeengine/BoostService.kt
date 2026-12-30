@@ -41,12 +41,12 @@ class BoostService : Service() {
 
             val channel = NotificationChannel(
                 CHANNEL_ID,
-                "Amplificador de áudio",
+                "Processamento de áudio",
                 NotificationManager.IMPORTANCE_LOW
             )
 
             channel.description =
-                "Controle de amplificação do VolumePlus"
+                "Controle de áudio do VolumePlus"
 
             channel.setShowBadge(false)
 
@@ -89,13 +89,13 @@ class BoostService : Service() {
                 android.R.drawable.ic_lock_silent_mode_off
             )
             .setContentTitle("VolumePlus")
-            .setContentText("Amplificador de áudio ativo")
+            .setContentText("Processamento de áudio ativo")
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .addAction(
                 Notification.Action.Builder(
                     android.R.drawable.ic_menu_close_clear_cancel,
-                    "Desativar",
+                    "Desativar tudo",
                     stopPendingIntent
                 ).build()
             )
@@ -166,6 +166,7 @@ class BoostService : Service() {
             }
 
             if (!BoostController.isActive()) {
+
                 stopForeground(STOP_FOREGROUND_REMOVE)
                 stopSelf()
             }
@@ -174,7 +175,7 @@ class BoostService : Service() {
 
             Log.e(
                 "VolumePlus",
-                "Erro no serviço de amplificação",
+                "Erro no serviço de processamento de áudio",
                 error
             )
 

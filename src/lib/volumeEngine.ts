@@ -5,6 +5,8 @@ export type VolumeState = {
   volume: number;
   active: boolean;
   boost: number;
+  equalizerActive: boolean;
+  bands: number[];
 };
 
 type NativeVolumeEngine = {
@@ -19,6 +21,13 @@ type NativeVolumeEngine = {
   setBoost(value: number): Promise<VolumeState>;
 
   stopBoost(): Promise<VolumeState>;
+
+  setEqualizer(
+    enabled: boolean,
+    bands: number[]
+  ): Promise<VolumeState>;
+
+  stopAll(): Promise<VolumeState>;
 };
 
 export const volumeEngine =
@@ -28,4 +37,8 @@ export const volumeEngine =
       )
     : null;
 
-export const isNativeAvailable = volumeEngine !== null;
+export const isNativeAvailable =
+  volumeEngine !== null;
+
+export const isEqualizerAvailable =
+  typeof volumeEngine?.setEqualizer === "function";

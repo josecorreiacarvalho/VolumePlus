@@ -16,26 +16,104 @@ import kotlin.math.roundToInt
 internal object BoostController {
 
     private var effect: DynamicsProcessing? = null
-    private var boost = 0
     private var generation = 0L
 
-    private fun applyGain(
-        enhancer: DynamicsProcessing,
-        value: Int
-    ) {
-        val level = value.coerceIn(0, 60) / 60f
+    private var boost = 0
+    private var boostActive = false
+    private var equalizerActive = false
 
-        enhancer.setInputGainAllChannelsTo(
-            level * 6f
+    private val frequencies = floatArrayOf(
+        45f,
+        90f,
+        177f,
+        354f,
+        707f,
+        1414f,
+        2828f,
+        5657f,
+        11314f,
+        20000f
+    )
+
+    private var bands = List(10) { 0.0 }
+
+    private fun createEffect(): DynamicsProcessing {
+
+        check(Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            "Processamento de áudio indisponível."
+        }
+
+        val config = DynamicsProcessing.Config.Builder(
+            DynamicsProcessing.VARIANT_FAVOR_FREQUENCY_RESOLUTION,
+            2,
+            false,
+            0,
+            true,
+            3,
+            true,
+            10,
+            true
+        ).build()
+
+        val enhancer = DynamicsProcessing(
+            0,
+            0,
+            config
         )
 
-        val frequencies = floatArrayOf(
+        effect = enhancer
+        generation++
+
+        check(enhancer.hasControl()) {
+            "Controle de áudio indisponível."
+        }
+
+        enhancer.setLimiterAllChannelsTo(
+            DynamicsProcessing.Limiter(
+                true,
+                true,
+                0,
+                1f,
+                60f,
+                20f,
+                -1f,
+                0f
+            )
+        )
+
+        return enhancer
+    }
+
+    private fun applyGain(
+        enhancer: DynamicsProcessing
+    ) {
+
+        val level = if (boostActive) {
+            boost.coerceIn(0, 60) / 60f
+        } else {
+            0f
+        }
+
+        val headroom = if (equalizerActive) {
+            (bands.maxOrNull() ?: 0.0)
+                .coerceAtLeast(0.0)
+                .toFloat()
+        } else {
+            0f
+        }
+
+        enhancer.setInputGainAllChannelsTo(
+            level * 6f - headroom
+        )
+
+        val compressorFrequencies = floatArrayOf(
             250f,
             3500f,
             20000f
         )
 
-        frequencies.forEachIndexed { index, frequency ->
+        compressorFrequencies.forEachIndexed {
+            index, frequency ->
 
             enhancer.setMbcBandAllChannelsTo(
                 index,
@@ -56,67 +134,66 @@ internal object BoostController {
         }
     }
 
-    @Synchronized
-    fun start(value: Int) {
+    private fun applyEqualizer(
+        enhancer: DynamicsProcessing
+    ) {
 
-        stop()
-
-        check(Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            "Amplificação indisponível."
-        }
-
-        generation++
-
-        val config = DynamicsProcessing.Config.Builder(
-            DynamicsProcessing.VARIANT_FAVOR_FREQUENCY_RESOLUTION,
-            2,
-            false,
-            0,
+        val equalizer = DynamicsProcessing.Eq(
             true,
-            3,
-            false,
-            0,
-            true
-        ).build()
-
-        val enhancer = DynamicsProcessing(
-            0,
-            0,
-            config
+            equalizerActive,
+            10
         )
 
-        effect = enhancer
+        frequencies.forEachIndexed {
+            index, frequency ->
+
+            equalizer.setBand(
+                index,
+                DynamicsProcessing.EqBand(
+                    true,
+                    frequency,
+                    if (equalizerActive) {
+                        bands[index].toFloat()
+                    } else {
+                        0f
+                    }
+                )
+            )
+        }
+
+        enhancer.setPostEqAllChannelsTo(
+            equalizer
+        )
+    }
+
+    private fun reconcile() {
+
+        if (!boostActive && !equalizerActive) {
+            stop()
+            return
+        }
 
         try {
 
+            val enhancer = effect ?: createEffect()
+
             check(enhancer.hasControl()) {
-                "Controle do amplificador indisponível."
+                "Controle de áudio indisponível."
             }
 
-            enhancer.setLimiterAllChannelsTo(
-                DynamicsProcessing.Limiter(
-                    true,
-                    true,
-                    0,
-                    1f,
-                    60f,
-                    20f,
-                    -1f,
-                    0f
-                )
-            )
+            applyGain(enhancer)
 
-            val newBoost = value.coerceIn(0, 60)
+            applyEqualizer(enhancer)
 
-            applyGain(enhancer, newBoost)
+            if (!enhancer.getEnabled()) {
 
-            check(
-                enhancer.setEnabled(true) == AudioEffect.SUCCESS
-            ) {
-                "Não foi possível ativar o amplificador."
+                check(
+                    enhancer.setEnabled(true) ==
+                        AudioEffect.SUCCESS
+                ) {
+                    "Não foi possível ativar o áudio."
+                }
             }
-
-            boost = newBoost
 
         } catch (error: Exception) {
 
@@ -126,30 +203,56 @@ internal object BoostController {
     }
 
     @Synchronized
+    fun start(value: Int) {
+
+        boost = value.coerceIn(0, 60)
+        boostActive = true
+
+        reconcile()
+    }
+
+    @Synchronized
     fun update(value: Int) {
 
-        val enhancer = effect
-            ?: throw IllegalStateException(
-                "Amplificador desativado."
-            )
-
-        try {
-
-            check(enhancer.hasControl()) {
-                "Controle do áudio indisponível."
-            }
-
-            val newBoost = value.coerceIn(0, 60)
-
-            applyGain(enhancer, newBoost)
-
-            boost = newBoost
-
-        } catch (error: Exception) {
-
-            stop()
-            throw error
+        check(boostActive) {
+            "Amplificador desativado."
         }
+
+        boost = value.coerceIn(0, 60)
+
+        reconcile()
+    }
+
+    @Synchronized
+    fun stopBoost() {
+
+        boost = 0
+        boostActive = false
+
+        reconcile()
+    }
+
+    @Synchronized
+    fun setEqualizer(
+        enabled: Boolean,
+        values: List<Double>
+    ) {
+
+        require(values.size == 10) {
+            "O equalizador precisa de 10 bandas."
+        }
+
+        require(values.all { it.isFinite() }) {
+            "Valores de equalização inválidos."
+        }
+
+        bands = values.map {
+            it.coerceIn(-10.0, 10.0)
+        }
+
+        equalizerActive = enabled
+
+        reconcile()
     }
 
     @Synchronized
@@ -159,6 +262,8 @@ internal object BoostController {
 
         effect = null
         boost = 0
+        boostActive = false
+        equalizerActive = false
 
         if (enhancer != null) {
 
@@ -174,6 +279,7 @@ internal object BoostController {
 
     @Synchronized
     fun stopIfGeneration(value: Long) {
+
         if (generation == value) {
             stop()
         }
@@ -189,23 +295,31 @@ internal object BoostController {
 
         val enhancer = effect ?: return false
 
-        val active = runCatching {
+        val running = runCatching {
 
             enhancer.hasControl() &&
                 enhancer.getEnabled()
 
         }.getOrDefault(false)
 
-        if (!active) {
+        if (!running) {
             stop()
         }
 
-        return active
+        return running
     }
 
     @Synchronized
-    fun getBoost(): Int {
-        return if (isActive()) boost else 0
+    fun getState(): Map<String, Any> {
+
+        isActive()
+
+        return mapOf(
+            "active" to boostActive,
+            "boost" to boost,
+            "equalizerActive" to equalizerActive,
+            "bands" to bands.toList()
+        )
     }
 }
 
@@ -238,21 +352,104 @@ class VolumeEngineModule : Module() {
         ).roundToInt().coerceIn(0, 100)
     }
 
+    private fun serviceIntent(): Intent {
+
+        return Intent(
+            context,
+            BoostService::class.java
+        )
+    }
+
+    private fun startService() {
+
+        try {
+
+            val service = if (
+                Build.VERSION.SDK_INT >=
+                Build.VERSION_CODES.O
+            ) {
+
+                context.startForegroundService(
+                    serviceIntent()
+                )
+
+            } else {
+
+                context.startService(
+                    serviceIntent()
+                )
+            }
+
+            check(service != null) {
+                "Serviço de áudio indisponível."
+            }
+
+        } catch (error: Exception) {
+
+            BoostController.stop()
+
+            context.stopService(
+                serviceIntent()
+            )
+
+            throw error
+        }
+    }
+
     private fun readState(): Map<String, Any> {
 
-        val active = BoostController.isActive()
+        val state = BoostController.getState()
 
-        if (!active) {
+        if (!BoostController.isActive()) {
+
             context.stopService(
-                Intent(context, BoostService::class.java)
+                serviceIntent()
             )
         }
 
-        return mapOf(
-            "volume" to readVolume(),
-            "active" to active,
-            "boost" to BoostController.getBoost()
+        return state + mapOf(
+            "volume" to readVolume()
         )
+    }
+
+    private fun changeAudio(
+        operation: () -> Unit
+    ): Map<String, Any> {
+
+        val wasActive =
+            BoostController.isActive()
+
+        try {
+
+            operation()
+
+            val nowActive =
+                BoostController.isActive()
+
+            if (nowActive && !wasActive) {
+
+                startService()
+
+            } else if (!nowActive) {
+
+                context.stopService(
+                    serviceIntent()
+                )
+            }
+
+            return readState()
+
+        } catch (error: Exception) {
+
+            if (!BoostController.isActive()) {
+
+                context.stopService(
+                    serviceIntent()
+                )
+            }
+
+            throw error
+        }
     }
 
     override fun definition() = ModuleDefinition {
@@ -260,14 +457,17 @@ class VolumeEngineModule : Module() {
         Name("VolumeEngine")
 
         AsyncFunction("getVolume") {
+
             readVolume()
+
         }.runOnQueue(Queues.MAIN)
 
         AsyncFunction("setVolume") { value: Int ->
 
-            val maximum = audioManager.getStreamMaxVolume(
-                AudioManager.STREAM_MUSIC
-            )
+            val maximum =
+                audioManager.getStreamMaxVolume(
+                    AudioManager.STREAM_MUSIC
+                )
 
             val newVolume = (
                 value.coerceIn(0, 100) *
@@ -285,71 +485,53 @@ class VolumeEngineModule : Module() {
         }.runOnQueue(Queues.MAIN)
 
         AsyncFunction("getState") {
+
             readState()
+
         }.runOnQueue(Queues.MAIN)
 
         AsyncFunction("startBoost") { value: Int ->
 
-            BoostController.start(value)
-
-            try {
-
-                val intent = Intent(
-                    context,
-                    BoostService::class.java
-                )
-
-                val service = if (
-                    Build.VERSION.SDK_INT >=
-                    Build.VERSION_CODES.O
-                ) {
-                    context.startForegroundService(intent)
-                } else {
-                    context.startService(intent)
-                }
-
-                check(service != null) {
-                    "Serviço de amplificação indisponível."
-                }
-
-            } catch (error: Exception) {
-
-                BoostController.stop()
-                throw error
+            changeAudio {
+                BoostController.start(value)
             }
-
-            readState()
 
         }.runOnQueue(Queues.MAIN)
 
         AsyncFunction("setBoost") { value: Int ->
 
-            try {
-
+            changeAudio {
                 BoostController.update(value)
-
-            } catch (error: Exception) {
-
-                context.stopService(
-                    Intent(context, BoostService::class.java)
-                )
-
-                throw error
             }
-
-            readState()
 
         }.runOnQueue(Queues.MAIN)
 
         AsyncFunction("stopBoost") {
 
-            BoostController.stop()
+            changeAudio {
+                BoostController.stopBoost()
+            }
 
-            context.stopService(
-                Intent(context, BoostService::class.java)
-            )
+        }.runOnQueue(Queues.MAIN)
 
-            readState()
+        AsyncFunction("setEqualizer") {
+            enabled: Boolean,
+            bands: List<Double> ->
+
+            changeAudio {
+                BoostController.setEqualizer(
+                    enabled,
+                    bands
+                )
+            }
+
+        }.runOnQueue(Queues.MAIN)
+
+        AsyncFunction("stopAll") {
+
+            changeAudio {
+                BoostController.stop()
+            }
 
         }.runOnQueue(Queues.MAIN)
     }

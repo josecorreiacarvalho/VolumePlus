@@ -21,7 +21,10 @@ import VolumeArc from "../components/VolumeArc";
 import VolumeTabBar from "../components/VolumeTabBar";
 import { useVolumeTheme } from "../context/VolumeTheme";
 
-import { volumeEngine, type VolumeState } from "../lib/volumeEngine";
+import {
+  volumeEngine,
+  type VolumeState,
+} from "../lib/volumeEngine";
 
 const KEY_BOOST = "@volumeplus_boost";
 
@@ -51,7 +54,9 @@ export default function HomeScreen() {
     setActive(state.active);
 
     if (state.active && !boostDragging.current) {
-      setBoost(Math.min(state.boost, maximumRef.current));
+      setBoost(
+        Math.min(state.boost, maximumRef.current)
+      );
     }
   }, []);
 
@@ -84,15 +89,28 @@ export default function HomeScreen() {
         try {
           let state = await engine.getState();
 
-          if (!mounted || busyRef.current || revision !== revisionRef.current) {
+          if (
+            !mounted ||
+            busyRef.current ||
+            revision !== revisionRef.current
+          ) {
             return;
           }
 
-          if (state.active && state.boost > maximumRef.current) {
-            state = await engine.setBoost(maximumRef.current);
+          if (
+            state.active &&
+            state.boost > maximumRef.current
+          ) {
+            state = await engine.setBoost(
+              maximumRef.current
+            );
           }
 
-          if (mounted && !busyRef.current && revision === revisionRef.current) {
+          if (
+            mounted &&
+            !busyRef.current &&
+            revision === revisionRef.current
+          ) {
             applyState(state);
           }
         } catch (error) {
@@ -116,7 +134,9 @@ export default function HomeScreen() {
           const savedShow = entries[1][1];
           const savedBoost = entries[2][1];
 
-          const newLimit = [20, 30, 40, 60].includes(savedLimit)
+          const newLimit = [20, 30, 40, 60].includes(
+            savedLimit
+          )
             ? savedLimit
             : 60;
 
@@ -126,11 +146,17 @@ export default function HomeScreen() {
           setShowVolume(savedShow !== "false");
 
           setBoost((previous) => {
-            const value = savedBoost !== null ? Number(savedBoost) : previous;
+            const value =
+              savedBoost !== null
+                ? Number(savedBoost)
+                : previous;
 
             return Math.max(
               0,
-              Math.min(Number.isFinite(value) ? value : 0, newLimit),
+              Math.min(
+                Number.isFinite(value) ? value : 0,
+                newLimit
+              )
             );
           });
         } catch (error) {
@@ -154,21 +180,26 @@ export default function HomeScreen() {
         void refreshState();
       }, 1000);
 
-      const subscription = AppState.addEventListener("change", (state) => {
-        if (state === "active") {
-          void refreshState();
+      const subscription = AppState.addEventListener(
+        "change",
+        (state) => {
+          if (state === "active") {
+            void refreshState();
+          }
         }
-      });
+      );
 
       return () => {
         mounted = false;
         clearInterval(interval);
         subscription.remove();
       };
-    }, [applyState]),
+    }, [applyState])
   );
 
-  async function runOperation(operation: () => Promise<void>) {
+  async function runOperation(
+    operation: () => Promise<void>
+  ) {
     if (busyRef.current) return;
 
     busyRef.current = true;
@@ -189,7 +220,9 @@ export default function HomeScreen() {
 
       Alert.alert(
         "VolumePlus",
-        error instanceof Error ? error.message : String(error),
+        error instanceof Error
+          ? error.message
+          : String(error)
       );
     } finally {
       busyRef.current = false;
@@ -209,7 +242,8 @@ export default function HomeScreen() {
     if (!engine) return;
 
     await runOperation(async () => {
-      const actualVolume = await engine.setVolume(newVolume);
+      const actualVolume =
+        await engine.setVolume(newVolume);
 
       setVolume(actualVolume);
     });
@@ -220,12 +254,18 @@ export default function HomeScreen() {
 
     const newBoost = Math.max(
       0,
-      Math.min(Math.round(value), maximumRef.current),
+      Math.min(
+        Math.round(value),
+        maximumRef.current
+      )
     );
 
     setBoost(newBoost);
 
-    AsyncStorage.setItem(KEY_BOOST, String(newBoost)).catch(console.warn);
+    AsyncStorage.setItem(
+      KEY_BOOST,
+      String(newBoost)
+    ).catch(console.warn);
 
     const engine = volumeEngine;
 
@@ -235,7 +275,9 @@ export default function HomeScreen() {
       const state = await engine.getState();
 
       if (state.active) {
-        applyState(await engine.setBoost(newBoost));
+        applyState(
+          await engine.setBoost(newBoost)
+        );
       } else {
         applyState(state);
       }
@@ -243,13 +285,18 @@ export default function HomeScreen() {
   }
 
   async function requestNotificationPermission() {
-    if (Platform.OS !== "android" || Number(Platform.Version) < 33) {
+    if (
+      Platform.OS !== "android" ||
+      Number(Platform.Version) < 33
+    ) {
       return;
     }
 
-    const permission = PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS;
+    const permission =
+      PermissionsAndroid.PERMISSIONS.POST_NOTIFICATIONS;
 
-    const granted = await PermissionsAndroid.check(permission);
+    const granted =
+      await PermissionsAndroid.check(permission);
 
     if (!granted) {
       await PermissionsAndroid.request(permission);
@@ -262,14 +309,15 @@ export default function HomeScreen() {
     if (!engine) {
       Alert.alert(
         "VolumePlus",
-        "A amplificação real está disponível somente no APK nativo.",
+        "A amplificação real está disponível somente no APK nativo."
       );
 
       return;
     }
 
     await runOperation(async () => {
-      const currentState = await engine.getState();
+      const currentState =
+        await engine.getState();
 
       if (currentState.active) {
         applyState(await engine.stopBoost());
@@ -280,10 +328,15 @@ export default function HomeScreen() {
 
       const selectedBoost = Math.max(
         0,
-        Math.min(Math.round(boost), maximumRef.current),
+        Math.min(
+          Math.round(boost),
+          maximumRef.current
+        )
       );
 
-      const newState = await engine.startBoost(selectedBoost);
+      const newState = await engine.startBoost(
+        selectedBoost
+      );
 
       applyState(newState);
     });
@@ -293,13 +346,19 @@ export default function HomeScreen() {
     <SafeAreaView style={styles.container}>
       <View style={styles.header}>
         <View style={styles.logo}>
-          <Feather name="volume-2" size={40} color={colors.primary} />
+          <Feather
+            name="volume-2"
+            size={40}
+            color={colors.primary}
+          />
         </View>
 
         <View>
           <Text style={styles.title}>VolumePlus</Text>
 
-          <Text style={styles.subtitle}>Amplificador de áudio</Text>
+          <Text style={styles.subtitle}>
+            Amplificador de áudio
+          </Text>
         </View>
       </View>
 
@@ -310,10 +369,20 @@ export default function HomeScreen() {
           disabled={busy || !ready}
           accessibilityRole="button"
           accessibilityLabel={
-            active ? "Desativar amplificador" : "Ativar amplificador"
+            active
+              ? "Desativar amplificador"
+              : "Ativar amplificador"
           }
+          accessibilityState={{
+            disabled: busy || !ready,
+            busy: busy,
+          }}
         >
-          <VolumeArc boost={boost} maximum={maximum} active={active} />
+          <VolumeArc
+            boost={boost}
+            maximum={maximum}
+            active={active}
+          />
         </Pressable>
 
         {showVolume && (
@@ -325,9 +394,13 @@ export default function HomeScreen() {
                 color={colors.primary}
               />
 
-              <Text style={styles.cardTitle}>Volume do celular</Text>
+              <Text style={styles.cardTitle}>
+                Volume do celular
+              </Text>
 
-              <Text style={styles.value}>{volume}%</Text>
+              <Text style={styles.value}>
+                {volume}%
+              </Text>
             </View>
 
             <Slider
@@ -356,11 +429,19 @@ export default function HomeScreen() {
 
         <View style={styles.card}>
           <View style={styles.cardHeader}>
-            <Ionicons name="pulse-outline" size={24} color={colors.cyan} />
+            <Ionicons
+              name="pulse-outline"
+              size={24}
+              color={colors.cyan}
+            />
 
-            <Text style={styles.cardTitle}>Volume extra</Text>
+            <Text style={styles.cardTitle}>
+              Volume extra
+            </Text>
 
-            <Text style={styles.value}>+{boost}%</Text>
+            <Text style={styles.value}>
+              +{boost}%
+            </Text>
           </View>
 
           <Slider
@@ -383,29 +464,11 @@ export default function HomeScreen() {
           <View style={styles.sliderLabels}>
             <Text style={styles.smallText}>0%</Text>
 
-            <Text style={styles.smallText}>{maximum}%</Text>
+            <Text style={styles.smallText}>
+              {maximum}%
+            </Text>
           </View>
         </View>
-
-        <Pressable
-          disabled={busy || !ready}
-          onPress={toggleBoost}
-          style={[styles.powerButton, active && styles.powerButtonActive]}
-        >
-          <Ionicons
-            name="power-outline"
-            size={23}
-            color={active ? colors.primary : "#FFFFFF"}
-          />
-
-          <Text style={[styles.powerText, active && styles.powerTextActive]}>
-            {busy
-              ? "Aguarde..."
-              : active
-                ? "Desativar amplificador"
-                : "Ativar amplificador"}
-          </Text>
-        </Pressable>
 
         <View style={styles.warning}>
           <Ionicons
@@ -415,8 +478,8 @@ export default function HomeScreen() {
           />
 
           <Text style={styles.warningText}>
-            Use a amplificação com cuidado para proteger sua audição e os
-            alto-falantes.
+            Use a amplificação com cuidado para
+            proteger sua audição e os alto-falantes.
           </Text>
         </View>
       </View>
@@ -426,7 +489,9 @@ export default function HomeScreen() {
   );
 }
 
-function createStyles(colors: ReturnType<typeof useVolumeTheme>["colors"]) {
+function createStyles(
+  colors: ReturnType<typeof useVolumeTheme>["colors"]
+) {
   return StyleSheet.create({
     container: {
       flex: 1,
@@ -518,30 +583,6 @@ function createStyles(colors: ReturnType<typeof useVolumeTheme>["colors"]) {
       fontFamily: "Poppins_400Regular",
       fontSize: 11,
       color: colors.muted,
-    },
-
-    powerButton: {
-      backgroundColor: "#1767DC",
-      minHeight: 54,
-      borderRadius: 18,
-      flexDirection: "row",
-      alignItems: "center",
-      justifyContent: "center",
-      gap: 10,
-    },
-
-    powerButtonActive: {
-      backgroundColor: colors.selected,
-    },
-
-    powerText: {
-      fontFamily: "Poppins_600SemiBold",
-      fontSize: 15,
-      color: "#FFFFFF",
-    },
-
-    powerTextActive: {
-      color: colors.primary,
     },
 
     warning: {
